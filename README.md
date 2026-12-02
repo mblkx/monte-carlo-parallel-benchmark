@@ -3,7 +3,7 @@ Równoległe całkowanie metodą Monte Carlo z kontrolą dokładności.
 Projekt z przedmiotu Programowanie równoległe i rozproszone. Porównanie czasu do zadanej dokładności, skalowania i kosztu generatorów liczb losowych.
 
 # Wykorzystane paczki (pip)
-NumPy, SciPy, Pandas, MatPlotLib, Pyresr, mpi4Py, Numba
+NumPy, SciPy, Pandas, MatPlotLib, Pytest, mpi4Py, Numba
 
 Sprawdzenie środowiska: python scripts/check_env.py
 

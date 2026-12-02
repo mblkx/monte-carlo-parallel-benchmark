@@ -1,6 +1,5 @@
 """Testy wersji wielordzeniowej: zgodność z referencją, partie, czasy, CLI."""
 
-import math
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
