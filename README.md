@@ -7,6 +7,25 @@ NumPy, SciPy, Pandas, MatPlotLib, Pytest, mpi4Py, Numba
 
 Sprawdzenie środowiska: python scripts/check_env.py
 
+## Pomiary
+
+Cała seria pomiarowa (referencja, CPU, MPI, GPU) wraz z kontrolą wyników:
+
+```bash
+bash scripts/run_all_benchmarks.sh               # seria końcowa
+QUICK=1 bash scripts/run_all_benchmarks.sh       # krótka próba
+CLEAN=1 bash scripts/run_all_benchmarks.sh       # usuwa stare wyniki przed startem
+```
+
+Surowe wyniki trafiają do `data/raw/` (CSV, `environment.txt` z opisem sprzętu, commitem
+i wersjami bibliotek oraz `run_log.txt`). Sama kontrola wyników:
+
+```bash
+python src/results_check.py --dir data/raw
+```
+
+Pomiary MPI na jednym komputerze mają `scope=local` i nie świadczą o skalowalności klastra.
+
 # Moduły 
 - `src/stats.py` : statystyki częściowe `Stats(n, mean, m2)`, scalanie wzorem Chana,estymata całki, błąd standardowy i przedział ufności 95%. Wspólna matematyka dla wszystkich wersji (referencja, CPU, MPI, GPU).
 
@@ -31,6 +50,8 @@ Sprawdzenie środowiska: python scripts/check_env.py
 - `src/gpu_costs.py`: ocena kosztu generatora i funkcji podcałkowej na GPU. Cztery warianty jądra redukcji (pełne, bez funkcji, bez generatora, sama pętla z redukcją) mierzone na przemian z synchronizacją karty; różnice czasów rozdzielają koszt generatora, funkcji i reszty oraz pokazują, czy koszty się sumują. Warianty bez generatora służą tylko do pomiaru czasu, nie do estymacji.
 
 - `src/gpu_sweep.py`: wpływ liczby próbek i konfiguracji siatki GPU (wątki na blok, maksymalna liczba bloków) na czas i przepustowość. Konfiguracje są mierzone przeplatane, z synchronizacją karty; narzędzia analizy wskazują najlepszą konfigurację dla każdego rozmiaru i rozmiar, od którego przepustowość przestaje rosnąć. Wynik zależy od siatki, więc estymaty różnych konfiguracji są zgodne tylko statystycznie.
+
+- `src/results_check.py`: kontrola surowych wyników w `data/raw/`. Sprawdza obecność plików, co najmniej pięć powtórzeń każdej konfiguracji bez zdublowanych serii, poprawność czasów oraz zgodność wersji CPU i MPI z referencją (bitową lub do zaokrągleń).
 
 # Testy i użycie
 ```bash
