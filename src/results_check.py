@@ -45,6 +45,10 @@ EXPECTED_FILES: Dict[str, Tuple[Sequence[str], Sequence[str]]] = {
         ("func", "n", "seed", "threads_per_block", "max_blocks"),
         ("t_core", "t_total"),
     ),
+     "accuracy.csv": (
+        ("method", "func", "eps", "p", "scope"),
+        ("t_total",),
+    ),
 }
 ENVIRONMENT_FILE = "environment.txt"
 
@@ -132,6 +136,22 @@ def check_agreement(reference_rows: Rows, other_rows: Rows, name: str = "") -> L
                 f"from reference {expected!r} ({mode} agreement expected)")
     return problems
 
+def check_accuracy(rows: Rows, name: str = "accuracy.csv") -> List[str]:
+    """Kontrola czasu do dokładności: osiągnięte eps i ta sama droga referencji, CPU i MPI."""
+    problems: List[str] = []
+    for line, r in enumerate(rows, start=2):
+        if r["reached"] != "True":
+            problems.append(f"{name}:{line}: {r['method']} {r['func']} eps={r['eps']} "
+                            f"seed={r['seed']} did not reach the accuracy")
+    paths: Dict[Tuple[str, ...], set] = {}
+    for r in rows:
+        if r["method"] in ("reference", "cpu", "mpi", "mpi-cyclic"):
+            key = (r["func"], r["eps"], r["seed"], r["batch_size"])
+            paths.setdefault(key, set()).add((r["n"], r["chunks"], r["estimate"], r["se"]))
+    for key, values in sorted(paths.items()):
+        if len(values) > 1:
+            problems.append(f"{name}: reference, cpu and mpi differ for {key}")
+    return problems
 
 def check_directory(directory: Path) -> List[str]:
     """Sprawdza komplet wyników w katalogu i zwraca listę problemów (pusta = wszystko dobrze)."""
@@ -157,6 +177,9 @@ def check_directory(directory: Path) -> List[str]:
         problems += check_min_repeats(rows, key_fields, name=filename)
         problems += check_positive_finite(rows, positive, name=filename)
 
+    if "accuracy.csv" in loaded and "reached" in loaded["accuracy.csv"][0]:
+        problems += check_accuracy(loaded["accuracy.csv"])
+    
     if not (directory / ENVIRONMENT_FILE).exists():
         problems.append(f"{ENVIRONMENT_FILE}: file is missing")
 

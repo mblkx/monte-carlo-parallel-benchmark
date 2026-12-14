@@ -22,6 +22,8 @@ BATCH=1000000                  # stały rozmiar partii w całym projekcie
 SEEDS="12345 12346 12347 12348 12349"
 REPEATS=5
 MPIEXEC_ARGS="--oversubscribe"
+EPS_LIST="1e-3 1e-4"
+EPS_GPU="1e-3 1e-4 1e-5"
 
 # Siatki GPU: pełny zakres do sweepu, jedna konfiguracja do serii końcowej
 SWEEP_TPB="64 128 256 512"
@@ -118,6 +120,20 @@ for f in "${FUNCS[@]}"; do
     mpiexec $MPIEXEC_ARGS -n "$P_PHYS" python scripts/compare_mpi_reductions.py \
       --func "$f" --n 1e7 --batch "$b" | tee -a data/raw/mpi_reductions.txt
   done
+done
+
+section "Czas do zadanej dokładności"
+for f in "${FUNCS[@]}"; do
+  python scripts/run_accuracy_benchmark.py --method reference --funcs "$f" \
+    --eps $EPS_LIST --seeds $SEEDS --batch $BATCH
+  python scripts/run_accuracy_benchmark.py --method cpu --funcs "$f" \
+    --eps $EPS_LIST --workers "${P_LIST[@]}" --seeds $SEEDS --batch $BATCH
+  for p in "${P_LIST[@]}"; do
+    mpiexec $MPIEXEC_ARGS -n "$p" python scripts/run_accuracy_benchmark.py \
+      --method mpi --funcs "$f" --eps $EPS_LIST --seeds $SEEDS --batch $BATCH
+  done
+  python scripts/run_accuracy_benchmark.py --method gpu --funcs "$f" \
+    --eps $EPS_GPU --seeds $SEEDS --tpb "$GPU_TPB" --max-blocks "$GPU_MAX_BLOCKS"
 done
 
 section "Poprawność statystyczna"
