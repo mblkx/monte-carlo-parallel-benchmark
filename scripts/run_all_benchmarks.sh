@@ -18,7 +18,7 @@ P_PHYS=6                       # liczba rdzeni fizycznych
 FUNCS=(square sine)
 N_MAIN=100000000               # n dla porównania przydziału (1e8)
 SIZES="1e5 1e6 1e7 1e8"
-BATCH=1000000                  # stały rozmiar partii w całym projekcie
+BATCH=10000                  # stały rozmiar partii w całym projekcie
 SEEDS="12345 12346 12347 12348 12349"
 REPEATS=5
 MPIEXEC_ARGS="--oversubscribe"
@@ -38,6 +38,7 @@ if [[ "${QUICK:-0}" == "1" ]]; then
   SIZES="1e5 1e6"
   SWEEP_TPB="64 256"
   SWEEP_MAX_BLOCKS="16 64"
+  echo "Szybka wersja benchmarku"
 fi
 
 mkdir -p data/raw
@@ -46,6 +47,7 @@ old=(data/raw/*.csv)
 if (( ${#old[@]} > 0 )); then
   if [[ "${CLEAN:-0}" == "1" ]]; then
     rm -f data/raw/*.csv data/raw/*.txt
+    echo "Usunięto rekursywnie data/raw/*.csv && *.txt"
   else
     echo "Stare wyniki w data/raw/ (${#old[@]} plików CSV). Usuń je lub uruchom z CLEAN=1." >&2
     exit 1
@@ -71,7 +73,7 @@ section() { echo; echo "== $1 (upłynęło $(( $(date +%s) - START )) s) =="; }
   echo "ram_kb: $(grep MemTotal /proc/meminfo | awk '{print $2}')"
   echo "kernel: $(uname -r)"
   echo "wsl: $(grep -qi microsoft /proc/version && echo yes || echo no)"
-  echo "mpiexec: $(mpiexec --version 2>&1 | head -1 || true)"
+  echo "mpi_library: $(python -c 'from mpi4py import MPI; print(MPI.Get_library_version().splitlines()[0])' 2>/dev/null || echo unknown)"
   echo "mpiexec_args: ${MPIEXEC_ARGS}"
   echo "gpu: $(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader || true)"
   echo "gpu_grid_main_series: tpb=${GPU_TPB}, max_blocks=${GPU_MAX_BLOCKS}"
@@ -96,7 +98,8 @@ python scripts/run_gpu_cost_benchmark.py --funcs "${FUNCS[@]}" --sizes 1e7 1e8 \
 section "CPU: przydział statyczny i dynamiczny"
 for f in "${FUNCS[@]}"; do
   python scripts/run_scheduling_benchmark.py --func "$f" --n "$N_MAIN" \
-    --workers "$P_PHYS" --batches 1e4 1e5 1e6 --seeds 12345 --repeats $REPEATS
+    --workers "$P_PHYS" --batches 1e3 3e3 1e4 3e4 1e5 1e6 \
+    --seeds 12345 --repeats $REPEATS
 done
 
 section "Referencja i CPU"
