@@ -5,7 +5,7 @@ pomiarem, więc czas startu procesów nie wchodzi do wyników (t_total to czas
 przetwarzania na gotowej puli). Wyniki trafiają do data/raw/cpu.csv.
 
 Przykład:
-    python scripts/run_cpu_benchmark.py --func sine --sizes 1e7 --workers 1 2 4 8
+    python scripts/run_cpu_benchmark.py --func sine --sizes 1e7 --workers 1 2 4 6 --schedule static
 """
 
 import argparse
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from benchmark import benchmark, summarize  # noqa: E402
 from functions import INTEGRANDS, get_integrand  # noqa: E402
-from mc_cpu import cpu_core_time, run_cpu, warm_up_pool  # noqa: E402
+from mc_cpu import _parse_schedule, cpu_core_time, run_cpu, warm_up_pool  # noqa: E402
 from rng import DEFAULT_BATCH_SIZE  # noqa: E402
 
 
@@ -32,12 +32,12 @@ def main() -> int:
     parser.add_argument("--seeds", type=int, nargs="+", default=[12345])
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--batch", type=int, default=DEFAULT_BATCH_SIZE)
-    parser.add_argument("--schedule", default="dynamic",
+    parser.add_argument("--schedule", default="static",
                         help="dynamic, static or an integer chunksize")
     parser.add_argument("--out", type=Path, default=ROOT / "data" / "raw" / "cpu.csv")
     args = parser.parse_args()
 
-    schedule = int(args.schedule) if args.schedule.isdigit() else args.schedule
+    schedule = _parse_schedule(args.schedule)
     integrand = get_integrand(args.func)
     for p in sorted(set(args.workers)):
         with ProcessPoolExecutor(max_workers=p) as pool:

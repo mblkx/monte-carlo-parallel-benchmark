@@ -24,10 +24,10 @@ from time import perf_counter
 from typing import Callable, Iterable, List, Tuple
 
 from functions import Integrand
-from mc_cpu import _batch_task, _check_registered, warm_up_pool
 from mc_ref import compute_batch
 from rng import DEFAULT_BATCH_SIZE
 from stats import Stats, abs_error, integral_from_stats
+from mc_cpu import _batch_task, _check_registered, resolve_chunksize, warm_up_pool
 
 # Parametry pętli
 DEFAULT_PILOT = 200_000           # pierwsza porcja: szacuje wariancję
@@ -60,6 +60,7 @@ class AccuracyResult:
     abs_err: float     # rzeczywisty błąd bezwzględny
     reached: bool      # czy osiągnięto SE <= eps przed limitem próbek
     t_total: float     # czas zegarowy pętli [s]
+    
 
     @property
     def contains_exact(self) -> bool:
@@ -192,7 +193,7 @@ def run_accuracy_reference(
 def run_accuracy_cpu(
     integrand: Integrand, eps: float, seed: int,
     batch_size: int = DEFAULT_BATCH_SIZE, workers: int = 1,
-    executor: ProcessPoolExecutor = None, **kwargs,
+    executor: ProcessPoolExecutor = None, schedule="static", **kwargs,
 ) -> AccuracyResult:
     """Wersja wielordzeniowa. Własna pula jest tworzona i rozgrzewana przed pomiarem."""
     _check_registered(integrand)
@@ -205,8 +206,10 @@ def run_accuracy_cpu(
 
         def compute(chunk: int, n: int) -> List[Stats]:
             batches, state["next"] = allocate_batches(state["next"], n, batch_size)
+            chunksize = resolve_chunksize(schedule, len(batches), workers)
             results = pool.map(_batch_task, repeat(integrand.name), repeat(seed),
-                               [k for k, _ in batches], [s for _, s in batches])
+                               [k for k, _ in batches], [s for _, s in batches],
+                               chunksize=chunksize)
             return [r[0] for r in results]
 
         return run_adaptive(integrand, eps, compute, method="cpu", seed=seed,

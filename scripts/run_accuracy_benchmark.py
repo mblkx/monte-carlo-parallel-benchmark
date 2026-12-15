@@ -28,7 +28,7 @@ from mc_accuracy import (  # noqa: E402
     DEFAULT_MAX_SAMPLES, run_accuracy_cpu, run_accuracy_gpu, run_accuracy_mpi,
     run_accuracy_reference, write_accuracy_rows,
 )
-from mc_cpu import warm_up_pool  # noqa: E402
+from mc_cpu import _parse_schedule, warm_up_pool # noqa: E402
 from mc_gpu import warm_up_gpu  # noqa: E402
 from rng import DEFAULT_BATCH_SIZE  # noqa: E402
 
@@ -64,6 +64,7 @@ def main() -> int:
     parser.add_argument("--seeds", type=int, nargs="+",
                         default=[12345, 12346, 12347, 12348, 12349])
     parser.add_argument("--batch", type=int, default=DEFAULT_BATCH_SIZE)
+    parser.add_argument("--schedule", default="static")
     parser.add_argument("--workers", type=int, nargs="+", default=[1])
     parser.add_argument("--partition", choices=["block", "cyclic"], default="block")
     parser.add_argument("--tpb", type=int, default=64)
@@ -101,7 +102,8 @@ def main() -> int:
                 with ProcessPoolExecutor(max_workers=p) as pool:
                     warm_up_pool(pool, p)
                     measure(lambda g, e, s: run_accuracy_cpu(
-                                g, e, s, args.batch, workers=p, executor=pool, **limits),
+                        g, e, s, args.batch, workers=p, executor=pool,
+                        schedule=_parse_schedule(args.schedule), **limits),
                             integrand, args.eps, args.seeds, args.out, args.scope,
                             is_root, f"cpu p={p}")
         elif args.method == "mpi":
