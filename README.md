@@ -53,6 +53,8 @@ Pomiary MPI na jednym komputerze mają `scope=local` i nie świadczą o skalowal
 
 - `src/results_check.py`: kontrola surowych wyników w `data/raw/`. Sprawdza obecność plików, co najmniej pięć powtórzeń każdej konfiguracji bez zdublowanych serii, poprawność czasów oraz zgodność wersji CPU i MPI z referencją (bitową lub do zaokrągleń).
 
+- `src/mc_accuracy.py`: czas do zadanej dokładności. Wspólna pętla porcjami zatrzymuje się, gdy błąd standardowy spadnie poniżej zadanej wartości; rozmiar kolejnej porcji wynika z wariancji dotychczasowych próbek. Wersje: referencja, wielordzeniowa, MPI i GPU. Referencja, CPU i MPI przechodzą identyczną drogę i zatrzymują się w tym samym punkcie, GPU używa innego generatora, więc liczba próbek w punkcie stopu jest tylko zbliżona.
+
 # Testy i użycie
 ```bash
 pytest -m "not slow" -v   # szybkie testy
@@ -117,4 +119,12 @@ Wpływ rozmiaru problemu i konfiguracji siatki na GPU (wyniki do `data/raw/gpu_s
 
 ```bash
 python scripts/run_gpu_sweep.py --func sine --sizes 1e5 1e6 1e7 1e8
+```
+
+Czas do zadanej dokładności (wyniki do `data/raw/accuracy.csv`):
+
+```bash
+python scripts/run_accuracy_benchmark.py --method reference --funcs sine --eps 1e-3 1e-4
+python scripts/run_accuracy_benchmark.py --method gpu --funcs sine --eps 1e-4 1e-5
+mpiexec -n 4 python scripts/run_accuracy_benchmark.py --method mpi --funcs sine --eps 1e-4
 ```
