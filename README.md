@@ -24,6 +24,12 @@ i wersjami bibliotek oraz `run_log.txt`). Sama kontrola wyników:
 python src/results_check.py --dir data/raw
 ```
 
+Tabele i wykresy z surowych wyników (do `results/tables` i `results/figures`):
+
+```bash
+python scripts/make_plots.py
+```
+
 Pomiary MPI na jednym komputerze mają `scope=local` i nie świadczą o skalowalności klastra.
 
 # Moduły 
@@ -54,6 +60,8 @@ Pomiary MPI na jednym komputerze mają `scope=local` i nie świadczą o skalowal
 - `src/results_check.py`: kontrola surowych wyników w `data/raw/`. Sprawdza obecność plików, co najmniej pięć powtórzeń każdej konfiguracji bez zdublowanych serii, poprawność czasów oraz zgodność wersji CPU i MPI z referencją (bitową lub do zaokrągleń).
 
 - `src/mc_accuracy.py`: czas do zadanej dokładności. Wspólna pętla porcjami zatrzymuje się, gdy błąd standardowy spadnie poniżej zadanej wartości; rozmiar kolejnej porcji wynika z wariancji dotychczasowych próbek. Wersje: referencja, wielordzeniowa, MPI i GPU. Referencja, CPU i MPI przechodzą identyczną drogę i zatrzymują się w tym samym punkcie, GPU używa innego generatora, więc liczba próbek w punkcie stopu jest tylko zbliżona.
+
+- `src/analysis.py`, `src/plots.py`: analiza surowych wyników i wykresy. Mediany, kwartylei IQR, przyspieszenie S(p) i efektywność E(p) przy stałym problemie i tej samej metodzie, przyspieszenie względem referencji (czas pełny do czasu pełnego), mapy siatki GPU, rozbicie czasu i koszt generatora na GPU, porównanie przydziału i redukcji MPI oraz czas do zadanej dokładności.
 
 # Testy i użycie
 ```bash
@@ -128,3 +136,4 @@ python scripts/run_accuracy_benchmark.py --method reference --funcs sine --eps 1
 python scripts/run_accuracy_benchmark.py --method gpu --funcs sine --eps 1e-4 1e-5
 mpiexec -n 4 python scripts/run_accuracy_benchmark.py --method mpi --funcs sine --eps 1e-4
 ```
+
