@@ -1,139 +1,78 @@
-## monte-carlo-parallel-benchmark
-Równoległe całkowanie metodą Monte Carlo z kontrolą dokładności. 
-Projekt z przedmiotu Programowanie równoległe i rozproszone. Porównanie czasu do zadanej dokładności, skalowania i kosztu generatorów liczb losowych.
+# Monte Carlo z kontrolą dokładności (O06)
 
-# Wykorzystane paczki (pip)
-NumPy, SciPy, Pandas, MatPlotLib, Pytest, mpi4Py, Numba
+## Odtworzenie eksperymentu
 
-Sprawdzenie środowiska: python scripts/check_env.py
-
-## Pomiary
-
-Cała seria pomiarowa (referencja, CPU, MPI, GPU) wraz z kontrolą wyników:
+Wymagania: Linux lub WSL2, Python 3.14, systemowy OpenMPI (`sudo apt install openmpi-bin libopenmpi-dev`), karta NVIDIA ze sterownikiem obsługującym CUDA (do pomiarów GPU).
 
 ```bash
-bash scripts/run_all_benchmarks.sh               # seria końcowa
-QUICK=1 bash scripts/run_all_benchmarks.sh       # krótka próba
-CLEAN=1 bash scripts/run_all_benchmarks.sh       # usuwa stare wyniki przed startem
+git clone https://github.com/mblkx/monte-carlo-parallel-benchmark.git
+cd monte-carlo-parallel-benchmark
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+
+# krótka próba (sprawdza środowisko i skrypt, kilka minut)
+CLEAN=1 QUICK=1 bash scripts/run_all_benchmarks.sh
+
+# pełna seria pomiarowa (rzędu godziny na i7-10750H + GTX 1660 Ti)
+CLEAN=1 bash scripts/run_all_benchmarks.sh
 ```
 
-Surowe wyniki trafiają do `data/raw/` (CSV, `environment.txt` z opisem sprzętu, commitem
-i wersjami bibliotek oraz `run_log.txt`). Sama kontrola wyników:
+Skrypt uruchamia wszystkie pomiary (referencja, CPU, MPI, GPU, czas do zadanej dokładności), sprawdza kompletność wyników, a na końcu generuje tabele i wykresy.
+
+- surowe wyniki: `data/raw/` (CSV, `environment.txt` z opisem sprzętu, commitem i wersjami bibliotek, `run_log.txt`),
+- tabele i wykresy: `results/tables/` i `results/figures/`.
+
+`CLEAN=1` usuwa stare wyniki (skrypty dopisują do plików CSV), a parametry serii (liczby procesów, rozmiar partii, konfiguracja GPU, ziarna) są na początku `scripts/run_all_benchmarks.sh`. Uruchamiaj na nieobciążonej maszynie, najlepiej w tle:
 
 ```bash
-python src/results_check.py --dir data/raw
+CLEAN=1 nohup bash scripts/run_all_benchmarks.sh > /dev/null 2>&1 &
+tail -f data/raw/run_log.txt
 ```
 
-Tabele i wykresy z surowych wyników (do `results/tables` i `results/figures`):
+Testy:
 
 ```bash
-python scripts/make_plots.py
+pytest -m "not slow" -v   # szybkie testy (jednostkowe, zgodność CPU i MPI z referencją)
+pytest -m slow -v         # testy statystyczne (zbieżność, pokrycie przedziałów ufności)
 ```
 
-Pomiary MPI na jednym komputerze mają `scope=local` i nie świadczą o skalowalności klastra.
+Testy MPI wymagają `mpiexec`, testy GPU karty NVIDIA (bez niej same się pomijają).
 
-# Moduły 
-- `src/stats.py` : statystyki częściowe `Stats(n, mean, m2)`, scalanie wzorem Chana,estymata całki, błąd standardowy i przedział ufności 95%. Wspólna matematyka dla wszystkich wersji (referencja, CPU, MPI, GPU).
+## O projekcie
 
-- `src/functions.py` : funkcje podcałkowe (`x^2` na [0, 1] oraz `sin(x)` na [0, pi]) z granicami i dokładnymi wartościami całek, rejestr `INTEGRANDS` do wyboru funkcji po nazwie.
+Projekt zaliczeniowy z przedmiotu **Programowanie równoległe i rozproszone (PRiR)**, Politechnika Krakowska, Wydział Informatyki i Matematyki. Temat O06: *Monte Carlo z kontrolą dokładności*, realizacja indywidualna.
 
-- `src/rng.py`: generatory liczb losowych (Philox). Strumień każdej partii próbek zależy wyłącznie od pary (seed, indeks partii), więc wynik nie zależy od liczby wątków lub procesów. Zawiera też wspólny podział próbek na partie.
+**Cel:** porównanie czasu potrzebnego do obliczenia całki oznaczonej metodą Monte Carlo z zadaną dokładnością w czterech wersjach: sekwencyjnej (referencja), wieloprocesorowej na CPU, MPI i GPU (CUDA). Całość napisana w Pythonie (`multiprocessing`, `mpi4py`, Numba CUDA jako odpowiedniki OpenMP, MPI i CUDA).
 
-- `src/mc_ref.py`: sekwencyjna referencja całkowania Monte Carlo. Próbki są przetwarzane partiami, a wynik zawiera estymatę, błąd względem wartości dokładnej, przedział ufności 95% i osobne czasy generatora, funkcji podcałkowej i agregacji. Wzorzec poprawności dla pozostałych wersji.
+Funkcje testowe o znanych całkach: `x²` na [0, 1] (całka 1/3) oraz `sin(x)` na [0, π] (całka 2).
 
-- `src/benchmark.py`: szkielet pomiarowy. Rozgrzewka, co najmniej 5 powtórzeń dla każdego ziarna, zapis surowych pomiarów (jeden wiersz na pomiar) do CSV oraz podsumowanie (mediana, min, max, IQR). Wspólny format wyników dla wszystkich wersji programu.
+## Jak to działa
 
-- `src/mc_cpu.py`: wersja wielordzeniowa (pula procesów). Partie próbek są rozdzielane między procesy i liczone tą samą funkcją co w referencji, a wyniki scalane w kolejności indeksów, więc wynik jest identyczny z referencją i nie zależy od liczby procesów.
+- **Partie i powtarzalność.** Próbki dzielone są na partie (domyślnie 10⁴). Strumień liczb losowych (Philox) zależy tylko od pary (ziarno, indeks partii), więc wynik nie zależy od liczby procesów ani kolejności zadań.
+- **Agregacja.** Każdy wykonawca zwraca statystyki częściowe `(n, średnia, M2)`, scalane wzorem Chana. Z nich liczony jest estymator, błąd standardowy i przedział ufności 95%.
+- **Wersje.** Referencja (`mc_ref.py`), pula procesów ze strategią statyczną lub dynamiczną (`mc_cpu.py`), MPI z podziałem blokowym lub cyklicznym oraz redukcją `Gather` lub własną operacją `Reduce` (`mc_mpi.py`, `mpi_ops.py`), GPU z redukcją na trzech poziomach: wątek, blok, wynik na CPU (`gpu_kernels.py`, `mc_gpu.py`).
+- **Zgodność.** CPU i MPI (`Gather`) dają wynik bitowo identyczny z referencją, MPI (`Reduce`) zgodny do zaokrągleń. GPU używa innego generatora (xoroshiro128p z Numby), więc jest zgodne statystycznie.
+- **Czas do dokładności** (`mc_accuracy.py`). Próbki przetwarzane są porcjami, aż błąd standardowy spadnie poniżej zadanego progu ε.
+- **Pomiary.** Rozgrzewka, co najmniej 5 niezależnych pomiarów każdej konfiguracji, ziarna 12345–12349, raportowana mediana i IQR.
 
-- `src/mc_mpi.py`: wersja MPI. Partie próbek są rozdzielane między procesy (podział ciągły lub cykliczny), każdy proces liczy swoje partie tą samą funkcją co referencja, a rank 0 zbiera statystyki partii i scala je w kolejności indeksów. Wynik jest identyczny z referencją i nie zależy od liczby procesów. Czasy obejmują osobno obliczenia lokalne i komunikację.
+Struktura: `src/` (implementacje i analiza), `scripts/` (pomiary i wykresy), `tests/`, `data/raw/` (surowe wyniki), `results/` (tabele i wykresy).
 
-- `src/mpi_ops.py`: własna operacja MPI scalająca statystyki częściowe (n, mean, m2) wzorem Chana; niekomutatywna, więc wynik dla danej liczby procesów jest powtarzalny.
+## Wnioski
 
-- `src/gpu_kernels.py`: jądra Numba CUDA. Każdy wątek GPU generuje próbki (generator xoroshiro128p z Numby), odwzorowuje je na przedział całkowania i liczy funkcję podcałkową; pętla grid-stride pozwala przetwarzać dowolną liczbę próbek na ograniczonej siatce. Generator różni się od używanego na CPU, więc wynik GPU jest zgodny z referencją statystycznie, a nie bitowo, i zależy od ziarna oraz liczby wątków. Wymaga karty NVIDIA; testy GPU pomijają się same, gdy karty brakuje. Statystyki próbek są redukowane na karcie w trzech poziomach (bieżący algorytm Welforda w wątku, drzewiasta redukcja w bloku w pamięci współdzielonej, scalenie bloków drugim jądrem) wzorem Chana, więc na CPU wraca tylko (n, mean, m2), a zużycie pamięci nie zależy od liczby próbek.
+Sprzęt: Intel Core i7-10750H (6 rdzeni fizycznych, 12 logicznych), NVIDIA GTX 1660 Ti, WSL2. Wyniki dla 10⁸ próbek (mediana czasu pełnego):
 
-- `src/mc_gpu.py`: wersja GPU z pomiarami. Wynik zawiera estymatę, błędy, przedział ufności, przepustowość oraz czasy składowe (alokacja, stany generatora, oba jądra, transfer, scalenie na CPU). Każda granica pomiaru jest poprzedzona synchronizacją karty. Czas rdzenia obejmuje stany generatora i jądra, czas pełny także alokację, transfer i scalenie na CPU.
+| Wersja | `x²` | `sin(x)` | Przyspieszenie względem referencji |
+|---|---|---|---|
+| Referencja | 1,254 s | 2,318 s | 1× |
+| CPU, 12 procesów | 0,206 s | 0,384 s | około 6× |
+| MPI (Gather), 12 procesów | 0,292 s | 0,408 s | 4,3× do 5,7× |
+| GPU | 0,025 s | 0,046 s | około 50× |
 
-- `src/gpu_costs.py`: ocena kosztu generatora i funkcji podcałkowej na GPU. Cztery warianty jądra redukcji (pełne, bez funkcji, bez generatora, sama pętla z redukcją) mierzone na przemian z synchronizacją karty; różnice czasów rozdzielają koszt generatora, funkcji i reszty oraz pokazują, czy koszty się sumują. Warianty bez generatora służą tylko do pomiaru czasu, nie do estymacji.
+- **GPU** jest najszybsze dla dużych problemów (około 8× szybsze od CPU z 12 procesami), ale dla 10⁵ próbek oraz dla `x²` przy dokładności 10⁻³ jest wolniejsze od referencji, bo dominuje stały narzut (inicjalizacja stanów generatora).
+- **CPU i MPI** skalują się do około 6× przy 12 procesach, a efektywność maleje do 0,34 do 0,51. Pomiary MPI są lokalne (jeden komputer) i nie świadczą o skalowalności klastra.
+- **Rozmiar partii** ma duży wpływ: partia 10⁴ z przydziałem statycznym jest od 3,7 do 7,3 raza szybsza niż dynamiczny i kilkukrotnie szybsza niż partia 10⁶. Przy partii 3·10⁴ czas gwałtownie rośnie (przyczyna niewyjaśniona).
+- **Koszty w jądrze GPU:** funkcja `sin` podwaja czas jądra, a koszt generatora nie jest mierzalny. Karta ma słabą arytmetykę podwójnej precyzji.
+- **Czas do dokładności:** dla `sin(x)` przy ε = 10⁻⁴ referencja potrzebuje 2,32 s, CPU (12 procesów) 0,38 s, a GPU 0,06 s. Dla ε = 10⁻⁵ GPU potrzebuje około 9,4·10⁹ próbek i 4,3 s.
 
-- `src/gpu_sweep.py`: wpływ liczby próbek i konfiguracji siatki GPU (wątki na blok, maksymalna liczba bloków) na czas i przepustowość. Konfiguracje są mierzone przeplatane, z synchronizacją karty; narzędzia analizy wskazują najlepszą konfigurację dla każdego rozmiaru i rozmiar, od którego przepustowość przestaje rosnąć. Wynik zależy od siatki, więc estymaty różnych konfiguracji są zgodne tylko statystycznie.
-
-- `src/results_check.py`: kontrola surowych wyników w `data/raw/`. Sprawdza obecność plików, co najmniej pięć powtórzeń każdej konfiguracji bez zdublowanych serii, poprawność czasów oraz zgodność wersji CPU i MPI z referencją (bitową lub do zaokrągleń).
-
-- `src/mc_accuracy.py`: czas do zadanej dokładności. Wspólna pętla porcjami zatrzymuje się, gdy błąd standardowy spadnie poniżej zadanej wartości; rozmiar kolejnej porcji wynika z wariancji dotychczasowych próbek. Wersje: referencja, wielordzeniowa, MPI i GPU. Referencja, CPU i MPI przechodzą identyczną drogę i zatrzymują się w tym samym punkcie, GPU używa innego generatora, więc liczba próbek w punkcie stopu jest tylko zbliżona.
-
-- `src/analysis.py`, `src/plots.py`: analiza surowych wyników i wykresy. Mediany, kwartylei IQR, przyspieszenie S(p) i efektywność E(p) przy stałym problemie i tej samej metodzie, przyspieszenie względem referencji (czas pełny do czasu pełnego), mapy siatki GPU, rozbicie czasu i koszt generatora na GPU, porównanie przydziału i redukcji MPI oraz czas do zadanej dokładności.
-
-# Testy i użycie
-```bash
-pytest -m "not slow" -v   # szybkie testy
-pytest -v                 # komplet, w tym testy statystyczne (zbieżność, pokrycie przedziałów)
-```
-
-Wersja wielordzeniowa i jej pomiar (wyniki dopisywane do `data/raw/cpu.csv`):
-```bash
-python src/mc_cpu.py --func sine --n 1e7 --seed 42 --workers 4
-python scripts/run_cpu_benchmark.py --func sine --sizes 1e7 --workers 1 2 4
-```
-
-Porównanie przydziału statycznego i dynamicznego (wyniki do `data/raw/scheduling.csv`):
-```bash
-python scripts/run_scheduling_benchmark.py --func sine --n 1e7 --workers 4 --batches 1e4 1e5 1e6
-```
-
-Wersja MPI i jej pomiar (wyniki dopisywane do `data/raw/mpi.csv`):
-
-```bash
-mpiexec -n 4 python src/mc_mpi.py --func sine --n 1e7 --seed 42
-mpiexec -n 4 python scripts/run_mpi_benchmark.py --func sine --sizes 1e7
-```
-
-Testy wieloprocesowe wymagają `mpiexec`; dodatkowe argumenty można przekazać zmienną `PRIR_MPIEXEC_ARGS` (np. `--oversubscribe` dla OpenMPI).
-
-Porównanie sposobów łączenia wyników w MPI (dokładność i czas komunikacji):
-
-```bash
-mpiexec -n 4 python scripts/compare_mpi_reductions.py --func sine --n 1e7 --batch 1e4
-```
-
-Testy zgodności porównują wersję wielordzeniową i MPI z referencją: wyniki są bitowo identyczne (CPU, MPI z `gather`) lub zgodne do zaokrągleń (MPI z `Reduce`) i nie zależą od liczby procesów. Testy MPI wymagają `mpiexec` i same się pomijają, gdy go brakuje.
-
-Szybkie sprawdzenie jądra GPU:
-
-```bash
-python scripts/try_gpu_kernel.py --func sine --n 1e7 --seed 42
-```
-
-Sprawdzenie redukcji statystyk na GPU:
-
-```bash
-python scripts/try_gpu_reduction.py --func sine --n 1e7 --seed 42
-```
-
-Wersja GPU i jej pomiar (wyniki do `data/raw/gpu.csv` oraz rozbicie czasu do
-`data/raw/gpu_breakdown.csv`):
-
-```bash
-python src/mc_gpu.py --func sine --n 1e8 --seed 42
-python scripts/run_gpu_benchmark.py --func sine --sizes 1e6 1e7 1e8 --tpb 256
-```
-
-Koszt generatora i funkcji podcałkowej na GPU (wyniki do `data/raw/gpu_costs.csv`):
-
-```bash
-python scripts/run_gpu_cost_benchmark.py --funcs square sine --sizes 1e7 1e8 --tpb 256
-```
-
-Wpływ rozmiaru problemu i konfiguracji siatki na GPU (wyniki do `data/raw/gpu_sweep.csv`):
-
-```bash
-python scripts/run_gpu_sweep.py --func sine --sizes 1e5 1e6 1e7 1e8
-```
-
-Czas do zadanej dokładności (wyniki do `data/raw/accuracy.csv`):
-
-```bash
-python scripts/run_accuracy_benchmark.py --method reference --funcs sine --eps 1e-3 1e-4
-python scripts/run_accuracy_benchmark.py --method gpu --funcs sine --eps 1e-4 1e-5
-mpiexec -n 4 python scripts/run_accuracy_benchmark.py --method mpi --funcs sine --eps 1e-4
-```
-
+Wyniki dotyczą jednej konfiguracji sprzętowej i nie są uniwersalnym porównaniem technologii.
