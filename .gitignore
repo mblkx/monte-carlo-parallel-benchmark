@@ -1,6 +1,7 @@
 # Self-added
 data/raw/*
 data/*.zip
+data/archive/*
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
